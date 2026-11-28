@@ -8,8 +8,16 @@ Curated U.S. outlet deals for shoppers in Georgia — pairing a **retro-arcade s
 
 | Repository | Role | Tech Stack |
 | --- | --- | --- |
-| **[`bitumland-app`](https://github.com/bitumland/bitumland-app)** | Retro-arcade GE/EN storefront, search, exact-size price alerts, cart, and bank-transfer checkout. | React 19, TanStack Start, Tailwind CSS 4, Redis 8 Cluster, PostgreSQL 19, NATS JetStream, Nginx |
+| **[`bitumland-app`](https://github.com/bitumland/bitumland-app)** | Retro-arcade GE/EN storefront, search, exact-size price alerts, Bitum Coins loyalty ledger, cart, and bank-transfer checkout. | React 19, TanStack Start, Tailwind CSS 4, Redis 8 (AOF), PostgreSQL 19, NATS JetStream, Nginx |
 | **[`bitum-agent`](https://github.com/bitumland/bitum-agent)** | Standalone 5-agent LangGraph deal engine: true-to-size fit analysis, fake-MSRP detection, quality checks, 300 GEL Georgia customs scoring, and zero-LLM hourly stock rechecks. | Python 3.12, LangGraph, LangChain, Gemini 4 Hydrogen, Pydantic v2, PostgreSQL verdict cache, Docker |
+
+---
+
+## Key Customer Features
+
+- **Bitum Coins:** Loyalty system backed by an immutable PostgreSQL `coin_ledger`. New accounts receive a **+50 Coin** welcome bonus, confirmed orders earn **1 Coin per $1 spent**, and **250 Coins** redeem a **0% service fee pass** (up to $15 off) at checkout.
+- **Exact-Size Price Alerts:** Shoppers can watch specific products and sizes and get notified automatically when prices drop or target stock appears.
+- **Georgia Landed-Cost & Customs Transparency:** Every deal factors in U.S.-to-Georgia air-freight estimates and flags the **300 GEL** Georgian customs duty threshold before checkout.
 
 ---
 
@@ -31,8 +39,8 @@ flowchart LR
     subgraph App["bitumland-app (TanStack Start · Docker Compose)"]
         FeedsAPI["GET /api/catalog-feeds\n(Bearer token)"]
         Importer["scripts/catalog-import.ts\n(Zod catalogInputSchema)"]
-        Redis[("Redis 8 Cluster\nCatalog · Insights · Search · Cart")]
-        PG[("PostgreSQL 19\nUsers · Orders · Feeds · Shipping")]
+        Redis[("Redis 8 (AOF)\nCatalog · Insights · Search · Cart")]
+        PG[("PostgreSQL 19\nUsers · Orders · Coin Ledger · Feeds · Shipping")]
         NATS["NATS JetStream\nCheckout & Price-Alert Workers"]
         Web["Nginx + SSR Storefront\n(GE / EN · bitumland.app)"]
     end
@@ -52,6 +60,11 @@ flowchart LR
     Discover --> Ops
     Recheck --> Ops
 ```
+
+### 5-Agent Deal Pipeline vs. Storefront Workers
+
+- **`bitum-agent` (Ingestion & Evaluation):** Runs five specialized LangGraph agents covering **fit predictability**, **real-discount / fake-MSRP verification**, **quality & defect screening**, **300 GEL Georgia customs & air-freight estimation**, and **Georgian/English merchandising**. It communicates with `bitumland-app` strictly via HTTP (`GET /api/catalog-feeds`) and `CatalogSnapshot` NDJSON piped into `scripts/catalog-import.ts` (plus a shared PostgreSQL verdict cache).
+- **NATS JetStream (Storefront Background Jobs):** Used exclusively inside `bitumland-app` for asynchronous storefront workers (`checkout:notifications` and `price:alerts`), keeping deal discovery completely decoupled from order and alert processing.
 
 ---
 
@@ -107,3 +120,11 @@ sudo systemctl enable --now bitum-agent-discover.timer bitum-agent-recheck.timer
 | `BITUMLAND_CONFIG_TOKEN` | Both (`.env.production` & `.env`) | Shared 32+ char bearer token authorizing `bitum-agent` to read `/api/catalog-feeds`. |
 | `DATABASE_URL` | Both | PostgreSQL connection (storefront orders/feeds + `bitum-agent` 14-day model verdict cache). |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Both | Sends checkout notifications from `bitumland-app` and discovery/recheck run summaries from `bitum-agent`. |
+
+---
+
+## Roadmap
+
+- **Deal Intelligence (`bitum-agent`):** Expand U.S. outlet coverage, refine multi-agent fit and real-discount scoring, and automate freight-forwarder rate syncing.
+- **Checkout & Operations (`bitumland-app`):** Streamline bank-transfer payment verification and warehouse shipping-rule management to reduce manual ops overhead as order volume grows.
+- **Customer Experience:** Deepen Bitum Coins perks, improve exact-size alert responsiveness, and expand Georgian/English product insights.
